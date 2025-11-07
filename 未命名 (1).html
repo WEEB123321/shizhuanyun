@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>滑动积分管理游戏</title>
+  <!-- 引入Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入Font Awesome图标 -->
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  
+  <!-- 自定义配置 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#3b82f6',
+            secondary: '#6366f1',
+            accent: '#f97316',
+            dark: '#1e293b',
+            light: '#f8fafc'
+          },
+          fontFamily: {
+            inter: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      }
+    }
+  </script>
+  
+  <!-- 自定义工具类 -->
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto {
+        content-visibility: auto;
+      }
+      .slide-in {
+        transform: translateX(100%);
+        transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .slide-in.active {
+        transform: translateX(0);
+      }
+      .slide-out {
+        transform: translateX(0);
+        transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .slide-out.active {
+        transform: translateX(100%);
+      }
+      .backdrop-blur {
+        backdrop-filter: blur(8px);
+      }
+      .text-shadow {
+        text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      }
+      .btn-hover {
+        @apply transition-all duration-300 hover:scale-105 hover:shadow-lg active:scale-95;
+      }
+    }
+  </style>
+</head>
+<body class="font-inter bg-gradient-to-br from-light to-gray-200 min-h-screen text-dark overflow-x-hidden">
+  <!-- 主界面容器（可滑动） -->
+  <div id="main-container" class="relative w-full h-screen overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent">
+    <!-- 顶部导航栏 -->
+    <header class="sticky top-0 z-50 bg-white/80 backdrop-blur shadow-sm">
+      <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+        <h1 class="text-[clamp(1.5rem,3vw,2rem)] font-bold text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">
+          积分乐园
+        </h1>
+        
+        <!-- 用户头像区域 -->
+        <div id="user-avatar" class="relative cursor-pointer group">
+          <div class="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden border-2 border-transparent group-hover:border-primary transition-all duration-300">
+            <i class="fa fa-user text-gray-400 text-xl"></i>
+            <img id="avatar-img" class="w-full h-full object-cover hidden" src="" alt="用户头像">
+          </div>
+          <span id="login-status" class="absolute -bottom-1 -right-1 bg-gray-300 text-xs px-2 py-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+            未登录
+          </span>
+        </div>
+      </div>
+    </header>
+    
+    <!-- 主内容区 -->
+    <main class="container mx-auto px-4 py-8">
+      <!-- 总积分显示卡片 -->
+      <div class="bg-white rounded-2xl shadow-lg p-6 mb-10 transform hover:shadow-xl transition-all duration-500">
+        <div class="flex flex-col items-center justify-center text-center">
+          <h2 class="text-gray-500 text-lg mb-2">当前总积分</h2>
+          <div id="total-points" class="text-[clamp(2.5rem,8vw,4rem)] font-bold text-primary mb-4">
+            0
+          </div>
+          <p class="text-gray-400 text-sm">登录后即可开始积累积分</p>
+        </div>
+      </div>
+      
+      <!-- 功能按钮区域 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+        <!-- 登录/添加按钮 -->
+        <button id="login-btn" class="btn-hover bg-gradient-to-r from-primary to-secondary text-white rounded-2xl p-6 flex flex-col items-center justify-center text-center h-48">
+          <i class="fa fa-sign-in text-4xl mb-3"></i>
+          <h3 class="text-xl font-semibold">登录 / 添加账户</h3>
+          <p class="text-white/80 text-sm mt-1">登录后解锁全部功能</p>
+        </button>
+        
+        <!-- 增加积分按钮 -->
+        <button id="add-points-btn" class="btn-hover bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-2xl p-6 flex flex-col items-center justify-center text-center h-48 opacity-70 cursor-not-allowed" disabled>
+          <i class="fa fa-plus-circle text-4xl mb-3"></i>
+          <h3 class="text-xl font-semibold">增加积分</h3>
+          <p class="text-white/80 text-sm mt-1">点击一次增加1积分</p>
+        </button>
+        
+        <!-- 删除积分按钮 -->
+        <button id="remove-points-btn" class="btn-hover bg-gradient-to-r from-red-500 to-rose-600 text-white rounded-2xl p-6 flex flex-col items-center justify-center text-center h-48 opacity-70 cursor-not-allowed" disabled>
+          <i class="fa fa-minus-circle text-4xl mb-3"></i>
+          <h3 class="text-xl font-semibold">删除积分</h3>
+          <p class="text-white/80 text-sm mt-1">选择要删除的积分数量</p>
+        </button>
+        
+        <!-- 游戏说明卡片 -->
+        <div class="bg-gray-50 rounded-2xl p-6 flex flex-col items-center justify-center text-center h-48 border border-gray-200">
+          <i class="fa fa-info-circle text-4xl mb-3 text-gray-400"></i>
+          <h3 class="text-xl font-semibold text-gray-800">游戏说明</h3>
+          <p class="text-gray-500 text-sm mt-1">登录后可自由增减积分</p>
+        </div>
+      </div>
+      
+      <!-- 装饰性元素 -->
+      <div class="flex justify-center mt-16">
+        <div class="w-32 h-1 bg-gradient-to-r from-transparent via-primary to-transparent"></div>
+      </div>
+    </main>
+    
+    <!-- 页脚 -->
+    <footer class="bg-dark text-white/70 py-6 mt-10">
+      <div class="container mx-auto px-4 text-center text-sm">
+        <p>© 2025 积分乐园 - 滑动交互版</p>
+      </div>
+    </footer>
+  </div>
+  
+  <!-- 登录弹窗（可滑动） -->
+  <div id="login-modal" class="fixed inset-0 z-50 flex items-center justify-center slide-in">
+    <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" id="login-backdrop"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden transform transition-all duration-500">
+      <div class="p-6">
+        <div class="flex justify-between items-center mb-6">
+          <h2 class="text-2xl font-bold text-primary">用户登录</h2>
+          <button id="close-login" class="text-gray-400 hover:text-gray-600 transition-colors">
+            <i class="fa fa-times text-xl"></i>
+          </button>
+        </div>
+        
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label for="username" class="block text-sm font-medium text-gray-700 mb-1">用户名</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+                <i class="fa fa-user"></i>
+              </span>
+              <input type="text" id="username" class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all" placeholder="请输入用户名" required>
+            </div>
+          </div>
+          
+          <div>
+            <label for="password" class="block text-sm font-medium text-gray-700 mb-1">密码</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
+                <i class="fa fa-lock"></i>
+              </span>
+              <input type="password" id="password" class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all" placeholder="请输入密码" required>
+            </div>
+          </div>
+          
+          <div class="pt-2">
+            <button type="submit" class="w-full bg-primary hover:bg-primary/90 text-white font-medium py-3 px-4 rounded-lg transition-all duration-300 flex items-center justify-center">
+              <i class="fa fa-sign-in mr-2"></i> 登录
+            </button>
+          </div>
+        </form>
+      </div>
+      
+      <!-- 头像选择区域 -->
+      <div class="bg-gray-50 p-4 border-t border-gray-200">
+        <p class="text-sm text-gray-600 mb-3">选择头像（可选）</p>
+        <div class="grid grid-cols-4 gap-3">
+          <div class="avatar-option w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-primary transition-all" data-avatar="https://picsum.photos/id/64/200">
+            <i class="fa fa-user text-blue-500"></i>
+          </div>
+          <div class="avatar-option w-12 h-12 rounded-full bg-green-100 flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-primary transition-all" data-avatar="https://picsum.photos/id/65/200">
+            <i class="fa fa-user-circle text-green-500"></i>
+          </div>
+          <div class="avatar-option w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-primary transition-all" data-avatar="https://picsum.photos/id/91/200">
+            <i class="fa fa-user-o text-purple-500"></i>
+          </div>
+          <div class="avatar-option w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-primary transition-all" data-avatar="https://picsum.photos/id/22/200">
+            <i class="fa fa-user-secret text-orange-500"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 删除积分弹窗（可滑动） -->
+  <div id="remove-modal" class="fixed inset-0 z-50 flex items-center justify-center slide-in">
+    <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" id="remove-backdrop"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden transform transition-all duration-500">
+      <div class="p-6">
+        <div class="flex justify-between items-center mb-6">
+          <h2 class="text-2xl font-bold text-red-500">删除积分</h2>
+          <button id="close-remove" class="text-gray-400 hover:text-gray-600 transition-colors">
+            <i class="fa fa-times text-xl"></i>
+          </button>
+        </div>
+        
+        <p class="text-gray-600 mb-6 text-center">选择要删除的积分数量</p>
+        
+        <div class="grid grid-cols-2 gap-4 mb-6">
+          <button class="remove-option btn-hover bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg py-4 flex items-center justify-center text-lg font-medium" data-amount="1">
+            删除 1 积分
+          </button>
+          <button class="remove-option btn-hover bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg py-4 flex items-center justify-center text-lg font-medium" data-amount="10">
+            删除 10 积分
+          </button>
+          <button class="remove-option btn-hover bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg py-4 flex items-center justify-center text-lg font-medium" data-amount="100">
+            删除 100 积分
+          </button>
+          <button class="remove-option btn-hover bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg py-4 flex items-center justify-center text-lg font-medium" data-amount="1000">
+            删除 1000 积分
+          </button>
+        </div>
+        
+        <div class="text-center">
+          <button id="cancel-remove" class="w-full bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium py-3 px-4 rounded-lg transition-all duration-300">
+            取消
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 通知提示组件 -->
+  <div id="toast" class="fixed bottom-6 right-6 bg-dark text-white px-6 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 flex items-center">
+    <i id="toast-icon" class="fa mr-2"></i>
+    <span id="toast-message"></span>
+  </div>
+  
+  <!-- JavaScript 逻辑 -->
+  <script>
+    // 全局状态管理
+    const state = {
+      isLoggedIn: false,
+      username: '',
+      avatar: '',
+      points: 0
+    };
+    
+    // DOM 元素
+    const elements = {
+      // 主界面元素
+      loginBtn: document.getElementById('login-btn'),
+      addPointsBtn: document.getElementById('add-points-btn'),
+      removePointsBtn: document.getElementById('remove-points-btn'),
+      totalPoints: document.getElementById('total-points'),
+      userAvatar: document.getElementById('user-avatar'),
+      avatarImg: document.getElementById('avatar-img'),
+      loginStatus: document.getElementById('login-status'),
+      
+      // 登录弹窗元素
+      loginModal: document.getElementById('login-modal'),
+      loginForm: document.getElementById('login-form'),
+      usernameInput: document.getElementById('username'),
+      passwordInput: document.getElementById('password'),
+      closeLogin: document.getElementById('close-login'),
+      loginBackdrop: document.getElementById('login-backdrop'),
+      avatarOptions: document.querySelectorAll('.avatar-option'),
+      
+      // 删除积分弹窗元素
+      removeModal: document.getElementById('remove-modal'),
+      closeRemove: document.getElementById('close-remove'),
+      cancelRemove: document.getElementById('cancel-remove'),
+      removeBackdrop: document.getElementById('remove-backdrop'),
+      removeOptions: document.querySelectorAll('.remove-option'),
+      
+      // 通知组件
+      toast: document.getElementById('toast'),
+      toastIcon: document.getElementById('toast-icon'),
+      toastMessage: document.getElementById('toast-message')
+    };
+    
+    // 初始化
+    function init() {
+      // 设置初始积分
+      updatePointsDisplay();
+      
+      // 绑定事件监听
+      bindEvents();
+    }
+    
+    // 绑定事件
+    function bindEvents() {
+      // 登录按钮点击
+      elements.loginBtn.addEventListener('click', openLoginModal);
+      
+      // 关闭登录弹窗
+      elements.closeLogin.addEventListener('click', closeLoginModal);
+      elements.loginBackdrop.addEventListener('click', closeLoginModal);
+      
+      // 登录表单提交
+      elements.loginForm.addEventListener('submit', handleLogin);
+      
+      // 头像选择
+      elements.avatarOptions.forEach(option => {
+        option.addEventListener('click', () => {
+          // 移除其他选项的选中状态
+          elements.avatarOptions.forEach(opt => opt.classList.remove('ring-2', 'ring-primary'));
+          // 添加当前选项的选中状态
+          option.classList.add('ring-2', 'ring-primary');
+          // 存储选中的头像
+          state.avatar = option.dataset.avatar;
+        });
+      });
+      
+      // 增加积分按钮
+      elements.addPointsBtn.addEventListener('click', addPoints);
+      
+      // 删除积分按钮
+      elements.removePointsBtn.addEventListener('click', openRemoveModal);
+      
+      // 关闭删除积分弹窗
+      elements.closeRemove.addEventListener('click', closeRemoveModal);
+      elements.cancelRemove.addEventListener('click', closeRemoveModal);
+      elements.removeBackdrop.addEventListener('click', closeRemoveModal);
+      
+      // 选择删除积分数量
+      elements.removeOptions.forEach(option => {
+        option.addEventListener('click', () => {
+          const amount = parseInt(option.dataset.amount);
+          removePoints(amount);
+        });
+      });
+    }
+    
+    // 打开登录弹窗
+    function openLoginModal() {
+      elements.loginModal.classList.add('active');
+      // 聚焦用户名输入框
+      setTimeout(() => {
+        elements.usernameInput.focus();
+      }, 300);
+    }
+    
+    // 关闭登录弹窗
+    function closeLoginModal() {
+      elements.loginModal.classList.remove('active');
+      // 重置表单
+      elements.loginForm.reset();
+      // 重置头像选择
+      elements.avatarOptions.forEach(opt => opt.classList.remove('ring-2', 'ring-primary'));
+      state.avatar = '';
+    }
+    
+    // 打开删除积分弹窗
+    function openRemoveModal() {
+      elements.removeModal.classList.add('active');
+    }
+    
+    // 关闭删除积分弹窗
+    function closeRemoveModal() {
+      elements.removeModal.classList.remove('active');
+    }
+    
+    // 处理登录
+    function handleLogin(e) {
+      e.preventDefault();
+      
+      const username = elements.usernameInput.value.trim();
+      const password = elements.passwordInput.value.trim();
+      
+      // 简单验证
+      if (!username) {
+        showToast('错误', '请输入用户名', 'fa-exclamation-circle', 'text-red-500');
+        return;
+      }
+      
+      if (!password) {
+        showToast('错误', '请输入密码', 'fa-exclamation-circle', 'text-red-500');
+        return;
+      }
+      
+      // 模拟登录成功
+      state.isLoggedIn = true;
+      state.username = username;
+      
+      // 更新UI
+      updateUserInterface();
+      
+      // 关闭弹窗
+      closeLoginModal();
+      
+      // 显示成功提示
+      showToast('成功', `欢迎回来，${username}！`, 'fa-check-circle', 'text-green-500');
+    }
+    
+    // 更新用户界面
+    function updateUserInterface() {
+      if (state.isLoggedIn) {
+        // 更新头像
+        if (state.avatar) {
+          elements.avatarImg.src = state.avatar;
+          elements.avatarImg.classList.remove('hidden');
+          elements.userAvatar.querySelector('i').classList.add('hidden');
+        } else {
+          // 使用默认头像
+          elements.avatarImg.classList.add('hidden');
+          elements.userAvatar.querySelector('i').classList.remove('hidden');
+        }
+        
+        // 更新登录状态
+        elements.loginStatus.textContent = '已登录';
+        elements.loginStatus.classList.remove('bg-gray-300');
+        elements.loginStatus.classList.add('bg-green-500', 'text-white');
+        
+        // 启用功能按钮
+        elements.addPointsBtn.disabled = false;
+        elements.removePointsBtn.disabled = false;
+        elements.addPointsBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+        elements.removePointsBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+        
+        // 更新登录按钮文本
+        elements.loginBtn.innerHTML = `
+          <i class="fa fa-user text-4xl mb-3"></i>
+          <h3 class="text-xl font-semibold">${state.username}</h3>
+          <p class="text-white/80 text-sm mt-1">已登录</p>
+        `;
+        elements.loginBtn.removeEventListener('click', openLoginModal);
+      } else {
+        // 未登录状态
+        elements.avatarImg.classList.add('hidden');
+        elements.userAvatar.querySelector('i').classList.remove('hidden');
+        elements.loginStatus.textContent = '未登录';
+        elements.loginStatus.classList.remove('bg-green-500', 'text-white');
+        elements.loginStatus.classList.add('bg-gray-300');
+        
+        // 禁用功能按钮
+        elements.addPointsBtn.disabled = true;
+        elements.removePointsBtn.disabled = true;
+        elements.addPointsBtn.classList.add('opacity-70', 'cursor-not-allowed');
+        elements.removePointsBtn.classList.add('opacity-70', 'cursor-not-allowed');
+        
+        // 更新登录按钮文本
+        elements.loginBtn.innerHTML = `
+          <i class="fa fa-sign-in text-4xl mb-3"></i>
+          <h3 class="text-xl font-semibold">登录 / 添加账户</h3>
+          <p class="text-white/80 text-sm mt-1">登录后解锁全部功能</p>
+        `;
+        elements.loginBtn.addEventListener('click', openLoginModal);
+      }
+    }
+    
+    // 增加积分
+    function addPoints() {
+      state.points += 1;
+      updatePointsDisplay();
+      showToast('积分增加', '成功增加1积分！', 'fa-plus-circle', 'text-green-500');
+    }
+    
+    // 删除积分
+    function removePoints(amount) {
+      if (state.points < amount) {
+        showToast('积分不足', `积分不足${amount}，无法删除`, 'fa-exclamation-circle', 'text-red-500');
+        return;
+      }
+      
+      state.points -= amount;
+      updatePointsDisplay();
+      closeRemoveModal();
+      showToast('积分删除', `成功删除${amount}积分`, 'fa-minus-circle', 'text-red-500');
+    }
+    
+    // 更新积分显示
+    function updatePointsDisplay() {
+      // 添加数字动画效果
+      const currentValue = parseInt(elements.totalPoints.textContent.replace(/,/g, ''));
+      const targetValue = state.points;
+      
+      if (currentValue !== targetValue) {
+        const duration = 500; // 动画持续时间
+        const frameDuration = 16; // 每帧时间（约60fps）
+        const totalFrames = duration / frameDuration;
+        let frame = 0;
+        
+        const timer = setInterval(() => {
+          frame++;
+          const progress = frame / totalFrames;
+          const easedProgress = progress < 0.5 ? 4 * progress * progress * progress : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+          const displayValue = Math.floor(currentValue + (targetValue - currentValue) * easedProgress);
+          elements.totalPoints.textContent = displayValue.toLocaleString();
+          
+          if (frame >= totalFrames) {
+            clearInterval(timer);
+            elements.totalPoints.textContent = targetValue.toLocaleString();
+          }
+        }, frameDuration);
+      }
+    }
+    
+    // 显示通知提示
+    function showToast(title, message, icon, iconClass) {
+      elements.toastIcon.className = `fa ${icon} mr-2 ${iconClass}`;
+      elements.toastMessage.textContent = `${title}：${message}`;
+      
+      // 显示通知
+      elements.toast.classList.remove('translate-y-20', 'opacity-0');
+      elements.toast.classList.add('translate-y-0', 'opacity-100');
+      
+      // 3秒后隐藏
+      setTimeout(() => {
+        elements.toast.classList.remove('translate-y-0', 'opacity-100');
+        elements.toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3000);
+    }
+    
+    // 初始化应用
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
